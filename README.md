@@ -1,10 +1,12 @@
 # Star Patrol
 
+[Play in your browser](https://wolfeusmishra.github.io/star-patrol/) · [Free use and proprietary license](LICENSE)
+
 An original arcade shooter by **Wolfeus LakeHouse**.
 
 ## Play offline
 
-Download `index.html` from this private repository and open it in a browser. The entire game is in that file. It needs no installation, server, external assets or internet connection.
+Download `index.html` from this repository and open it in a browser. The entire game is in that file. It needs no installation, server, external assets or internet connection.
 
 To play online, serve the same file from a web server. GitHub's file viewer shows the source.
 
