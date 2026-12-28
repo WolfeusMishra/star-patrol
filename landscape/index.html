@@ -1,0 +1,483 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#080b20">
+<meta name="author" content="Wolfeus LakeHouse">
+<title>Star Patrol Wide | Wolfeus LakeHouse</title>
+<style>
+* { box-sizing: border-box }
+body {
+  margin: 0;
+  height: 100vh;
+  height: 100dvh;
+  display: grid;
+  place-items: center;
+  background: radial-gradient(ellipse at 50% 60%, #252053, #070818 72%);
+  color: #fff;
+  font: bold 14px monospace;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+}
+main {
+  position: relative;
+  width: min(100vw, 66.666vh, 640px);
+  width: min(100vw, 66.666dvh, 640px);
+  aspect-ratio: 16/9;
+  box-shadow: 0 0 0 1px #45416c, 0 14px 70px #0009;
+  container-type: inline-size;
+}
+canvas { width: 100%; height: 100%; image-rendering: pixelated; touch-action: none; display: block }
+button {
+  background: #141a39;
+  color: #e1faff;
+  border: 1px solid #606b97;
+  border-radius: 4px;
+  font: inherit;
+  font-size: 3.2cqw;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+button:hover, button:focus-visible { outline: 2px solid white; outline-offset: 2px }
+#pause { position: absolute; top: 1%; right: 2%; height: 5.6%; width: 9% }
+#panel {
+  position: absolute;
+  top: 64%;
+  width: 100%;
+  text-align: center;
+  font-size: 3.5cqw;
+  letter-spacing: .05em;
+}
+#start {
+  display: block;
+  width: 58%;
+  margin: 0 auto 5%;
+  background: #65fff1;
+  color: #101638;
+  border: 0;
+  font-size: 5.4cqw;
+  letter-spacing: .08em;
+  padding: 3.3% 0;
+  box-shadow: 0 1.2cqw #2196ac, 0 2cqw #090c20;
+}
+#help { color: #c1cce7; margin-top: 2%; font-size: 3.1cqw }
+footer {
+  position: absolute;
+  bottom: 4%;
+  width: 100%;
+  text-align: center;
+  color: #9ca8c7;
+  font-size: 3.1cqw;
+  letter-spacing: .09em;
+}
+footer a { color: #edf3ff; display: inline-block; padding: .65em .35em; margin: -.65em -.35em; text-underline-offset: .22em; touch-action: manipulation }
+footer a:hover, footer a:focus-visible { color: #ffda61 }
+</style>
+</head>
+<body>
+<main>
+  <canvas id="sky" width="960" height="540" aria-label="Star Patrol. Dodge enemy fire and destroy alien ships. Your ship fires automatically."></canvas>
+  <button id="pause" aria-label="Pause" hidden>Ⅱ</button>
+  <section id="panel">
+    <button id="start">▶ PLAY</button>
+    <div>ARROWS / WASD OR DRAG</div>
+    <div id="help">AUTO FIRE · P TO PAUSE</div>
+  </section>
+  <footer><a href="https://wolfeusmishra.github.io/apps/#games">← ALL GAMES</a> · WOLFEUS LAKEHOUSE</footer>
+</main>
+<script>
+'use strict'
+const sky = document.querySelector('#sky')
+const ctx = sky.getContext('2d')
+const panel = document.querySelector('#panel')
+const start = document.querySelector('#start')
+const pause = document.querySelector('#pause')
+const credit = document.querySelector('footer')
+const cyan = '#65fff1', pink = '#ff508b', gold = '#ffcb6b', white = '#fff6df'
+const clamp = (value, min, max) => Math.min(max, Math.max(min, value))
+const random = Math.random
+const keys = new Set()
+const stars = Array.from({length: 300}, () => ({
+  x: random()*960, y: random()*540, speed: 8+random()*40, size: random() < .12 ? 2 : 1
+}))
+const ship = [
+  '.......w.......',
+  '......www......',
+  '......waw......',
+  '.....wwaww.....',
+  '.....wacaw.....',
+  '....wwacaww....',
+  'w...wabbbaw...w',
+  'ww.wwaawaww.ww',
+  'wawwawwwwwawwaw',
+  'waaawwwwwwwaaaw',
+  'aawwwwbbbwwwwaa',
+  'wbb..w...w..bbw'
+]
+const alien = [
+  '..p.......p..',
+  '...p.....p...',
+  '..ppppppppp..',
+  '.ppwwpppwwpp.',
+  'pppwwpppwwppp',
+  'p.ppppppppp.p',
+  'p.p..ppp..p.p',
+  '...pp...pp...'
+]
+const fighter = [
+  'v...........v',
+  'vv.........vv',
+  'vvv..vvv..vvv',
+  '.vvvvvvvvvvv.',
+  '..vwwvvvwwv..',
+  '...vvvvvvv...',
+  '....v...v....',
+  '...v.....v...'
+]
+const colors = {w:white, a:'#78c9ff', b:'#4163bb', c:cyan, p:pink, v:'#bc84ff'}
+const letters = {
+  S:[31,16,16,31,1,1,31], T:[31,4,4,4,4,4,4], A:[14,17,17,31,17,17,17],
+  R:[30,17,17,30,20,18,17], P:[30,17,17,30,16,16,16], O:[14,17,17,17,17,17,14],
+  L:[16,16,16,16,16,16,31]
+}
+function rect(x,y,w,h,color) {
+  ctx.fillStyle = color
+  ctx.fillRect(Math.round(x),Math.round(y),w,h)
+}
+function label(text,x,y,size,color=white,align='center') {
+  ctx.font = 'bold '+size+'px monospace'
+  ctx.textAlign = align
+  ctx.fillStyle = color
+  ctx.fillText(text,x,y)
+}
+function sprite(rows,x,y,scale,flash=false) {
+  const left = Math.round(x-rows[0].length*scale/2)
+  const top = Math.round(y-rows.length*scale/2)
+  rows.forEach((row,j) => {
+    for (let i=0;i<row.length;i++) {
+      if (colors[row[i]]) rect(left+i*scale,top+j*scale,scale,scale,flash ? white : colors[row[i]])
+    }
+  })
+}
+function logo(word,y,scale,color) {
+  const left = (960-(word.length*6-1)*scale)/2
+  for (const offset of [6,3,0]) {
+    for (let j=0;j<7;j++) {
+      const ink = offset===6 ? '#351956' : offset===3 ? '#b34083' : j<3 ? white : color
+      for (let i=0;i<word.length;i++) {
+        for (let b=0;b<5;b++) {
+          if (letters[word[i]][j] & (16>>b)) {
+            rect(left+(i*6+b)*scale+6-j,y+j*scale+offset,scale,scale,ink)
+          }
+        }
+      }
+    }
+  }
+}
+const backdrop = ctx.createLinearGradient(0,0,0,540)
+backdrop.addColorStop(0,'#07091c')
+backdrop.addColorStop(.6,'#161340')
+backdrop.addColorStop(1,'#321753')
+function space(time) {
+  rect(0,0,960,540,backdrop)
+  for (const star of stars) {
+    const y = (star.y+time*star.speed)%540
+    rect(star.x,y,star.size,star.size,star.size===2 ? '#c3e1ff' : '#626898')
+  }
+}
+function title(time) {
+  label('HIGH SCORE   '+digits(best),480,33,13,cyan)
+  logo('STAR',61,8,cyan)
+  logo('PATROL',130,8,gold)
+  for (let row=-60;row<60;row+=2) {
+    if (row>0 && row%12<row/10) continue
+    const half = Math.round(Math.sqrt(3600-row*row))
+    rect(480-half,264+row,half*2,2,row<-20 ? gold : row<12 ? '#ff8b67' : pink)
+  }
+  for (let i=0;i<5;i++) {
+    const x = 480+(i-2)*120
+    sprite(i%2 ? fighter : alien,x,244+Math.abs(2-i)*17+Math.sin(time*2+i)*4,2)
+  }
+  drawShip(480,305+Math.sin(time*3)*3,3,time)
+}
+function drawShip(x,y,scale,time) {
+  const flame = Math.floor(time*24)%3
+  rect(x-2,y+5*scale,4,7+flame*2,cyan)
+  rect(x-1,y+5*scale,2,6,white)
+  sprite(ship,x,y,scale)
+}
+const digits = value => String(value).padStart(6,'0')
+const scoreKey = 'star-patrol.best'
+let best = 0
+try { best = Number(localStorage.getItem(scoreKey)) || 0 } catch {}
+let mode = 'title', player, score, wave, enemies, shots, threats, sparks, drops
+let clock = 0, waveTime, nextShot, nextAttack, pointer = null
+function setMode(next) {
+  mode = next
+  keys.clear()
+  pointer = null
+  pause.hidden = next!=='play'
+  panel.hidden = next==='play'
+  credit.hidden = next==='play'
+  start.textContent = next==='paused' ? '▶ RESUME' : next==='over' ? '▶ RETRY' : '▶ PLAY'
+}
+function beginWave() {
+  waveTime = 0
+  nextAttack = 1.6
+  enemies = []
+  threats = []
+  shots = []
+  if (wave%4===0) {
+    const hp = 32+wave*3
+    enemies.push({boss:true,x:480,y:100,hp,maxHp:hp,flash:0})
+    return
+  }
+  const rows = Math.min(4,2+Math.floor(wave/2))
+  for (let row=0;row<rows;row++) {
+    for (let col=0;col<9;col++) {
+      enemies.push({row,col,x:150+col*80,y:84+row*36,hp:row===0 && wave>1 ? 2 : 1,flash:0})
+    }
+  }
+}
+function play() {
+  if (mode==='play') return
+  if (mode!=='paused') {
+    score = 0
+    wave = 1
+    player = {x:480,y:469,lives:3,shield:0,boost:0}
+    sparks = []
+    drops = []
+    nextShot = 0
+    beginWave()
+  }
+  setMode('play')
+}
+start.onclick = play
+pause.onclick = () => setMode('paused')
+window.addEventListener('blur', () => { if (mode==='play') setMode('paused') })
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden && mode==='play') setMode('paused')
+})
+window.addEventListener('keydown', event => {
+  if (event.ctrlKey || event.metaKey || event.altKey) return
+  // Let the browser activate the focused control instead of the game shortcut.
+  if ((event.key === 'Enter' || event.key === ' ') && event.target.matches?.('button, a')) {
+    if (event.repeat) event.preventDefault()
+    return
+  }
+  const key = event.key.toLowerCase()
+  if (!['arrowup','arrowdown','arrowleft','arrowright','w','a','s','d','p','escape',' ','enter'].includes(key)) return
+  event.preventDefault()
+  if (event.repeat) return
+  if (key==='p' || key==='escape') {
+    if (mode==='play') setMode('paused')
+    else if (mode==='paused') play()
+  } else if (key==='enter' || key===' ') play()
+  else keys.add(key)
+})
+window.addEventListener('keyup', event => keys.delete(event.key.toLowerCase()))
+sky.onpointerdown = event => {
+  if (mode!=='play' || pointer) return
+  sky.setPointerCapture(event.pointerId)
+  pointer = {id:event.pointerId,x:event.clientX,y:event.clientY}
+}
+sky.onpointermove = event => {
+  if (pointer?.id!==event.pointerId) return
+  const scale = 960/sky.clientWidth
+  player.x = clamp(player.x+(event.clientX-pointer.x)*scale,16,944)
+  player.y = clamp(player.y+(event.clientY-pointer.y)*scale,270,518)
+  pointer.x = event.clientX
+  pointer.y = event.clientY
+}
+sky.onlostpointercapture = event => {
+  if (pointer?.id===event.pointerId) pointer = null
+}
+function burst(x,y,color,count) {
+  for (let i=0;i<count;i++) {
+    sparks.push({x,y,vx:random()*180-90,vy:random()*180-90,life:.18+random()*.32,color})
+  }
+}
+function hitPlayer() {
+  if (player.shield>0) return
+  player.lives--
+  player.shield = 2
+  player.boost = 0
+  burst(player.x,player.y,cyan,24)
+  if (!player.lives) setMode('over')
+}
+function destroy(enemy) {
+  score += enemy.boss ? 1500 : enemy.row===0 ? 150 : 100
+  burst(enemy.x,enemy.y,enemy.boss ? gold : pink,enemy.boss ? 90 : 15)
+  if (score>best) {
+    best = score
+    try { localStorage.setItem(scoreKey,String(best)) } catch {}
+  }
+  if (enemy.boss || random()<.13) {
+    drops.push({x:enemy.x,y:enemy.y,repair:enemy.boss && player.lives<3})
+  }
+}
+function moveEnemies(dt) {
+  const speed = 1+Math.min(1.1,wave*.06)
+  for (const enemy of enemies) {
+    enemy.flash -= dt
+    if (enemy.boss) {
+      enemy.x = 480+280*Math.sin(waveTime*speed)
+      enemy.y = 105+22*Math.sin(waveTime*1.8)
+    } else if (enemy.diving) {
+      enemy.y += dt*(110+wave*3)
+      enemy.x = clamp(enemy.x+enemy.vx*dt,14,946)
+      if (enemy.y>555) enemy.diving = false
+    } else {
+      enemy.x = 60+enemy.col*60+39*Math.sin(waveTime*speed)
+      enemy.y = 84+enemy.row*36+25*Math.sin(waveTime*.7)
+    }
+    if (Math.abs(enemy.x-player.x)<23 && Math.abs(enemy.y-player.y)<19) {
+      hitPlayer()
+      enemy.y = 556
+    }
+  }
+  if (waveTime<nextAttack || !enemies.length) return
+  const attacker = enemies[Math.floor(random()*enemies.length)]
+  if (attacker.boss) {
+    for (let i=-2;i<=2;i++) {
+      threats.push({x:attacker.x,y:attacker.y+26,vx:i*62,vy:152+wave*3})
+    }
+    nextAttack = waveTime+Math.max(.55,1.15-wave*.018)
+  } else {
+    const vx = clamp((player.x-attacker.x)*.42,-90,90)
+    threats.push({x:attacker.x,y:attacker.y+9,vx,vy:135+Math.min(115,wave*7)})
+    if (waveTime>3 && !attacker.diving) {
+      attacker.diving = true
+      attacker.vx = vx
+    }
+    nextAttack = waveTime+Math.max(.36,1.13-wave*.06)
+  }
+}
+function update(dt) {
+  waveTime += dt
+  player.shield -= dt
+  player.boost -= dt
+  const held = (a,b) => Number(keys.has(a) || keys.has(b))
+  const dx = held('arrowright','d')-held('arrowleft','a')
+  const dy = held('arrowdown','s')-held('arrowup','w')
+  const step = 300*dt/Math.max(1,Math.hypot(dx,dy))
+  player.x = clamp(player.x+dx*step,16,944)
+  player.y = clamp(player.y+dy*step,270,518)
+  nextShot -= dt
+  if (nextShot<=0) {
+    for (const vx of player.boost>0 ? [-95,0,95] : [0]) {
+      shots.push({x:player.x,y:player.y-11,vx})
+    }
+    nextShot = .16
+  }
+  moveEnemies(dt)
+  if (mode!=='play') return
+  for (const shot of shots) {
+    shot.x += shot.vx*dt
+    shot.y -= 415*dt
+    const enemy = enemies.find(e => e.hp &&
+      Math.abs(e.x-shot.x)<(e.boss ? 42 : 15) &&
+      Math.abs(e.y-shot.y)<(e.boss ? 27 : 12))
+    if (enemy) {
+      shot.y = -20
+      enemy.hp--
+      enemy.flash = .08
+      if (!enemy.hp) destroy(enemy)
+    }
+  }
+  enemies = enemies.filter(e => e.hp>0)
+  shots = shots.filter(s => s.y>35 && s.x>0 && s.x<960)
+  for (const threat of threats) {
+    threat.x += threat.vx*dt
+    threat.y += threat.vy*dt
+    if (Math.abs(threat.x-player.x)<10 && Math.abs(threat.y-player.y)<12) {
+      threat.y = 560
+      hitPlayer()
+      if (mode!=='play') return
+    }
+  }
+  threats = threats.filter(t => t.y<550 && t.x>0 && t.x<960)
+  for (const drop of drops) {
+    drop.y += 96*dt
+    if (Math.abs(drop.x-player.x)<22 && Math.abs(drop.y-player.y)<20) {
+      if (drop.repair) player.lives = Math.min(3,player.lives+1)
+      else player.boost = 7
+      drop.y = 560
+    }
+  }
+  drops = drops.filter(d => d.y<550)
+  for (const spark of sparks) {
+    spark.x += spark.vx*dt
+    spark.y += spark.vy*dt
+    spark.life -= dt
+  }
+  sparks = sparks.filter(s => s.life>0)
+  if (!enemies.length) {
+    wave++
+    beginWave()
+  }
+}
+function render() {
+  space(clock)
+  if (mode==='title') {
+    title(clock)
+    return
+  }
+  for (const enemy of enemies) {
+    const {x,y,boss,flash} = enemy
+    sprite(enemy.row===0 ? fighter : alien,x,y,boss ? 6 : 2,flash>0)
+    if (boss) {
+      rect(x-40,y-37,80,4,'#422847')
+      rect(x-40,y-37,Math.round(80*enemy.hp/enemy.maxHp),4,pink)
+    }
+  }
+  for (const shot of shots) {
+    rect(shot.x-2,shot.y-5,4,10,cyan)
+    rect(shot.x-1,shot.y-4,2,6,white)
+  }
+  for (const threat of threats) {
+    rect(threat.x-3,threat.y-4,6,8,pink)
+    rect(threat.x-1,threat.y-3,2,6,gold)
+  }
+  for (const drop of drops) {
+    rect(drop.x-9,drop.y-9,18,18,drop.repair ? cyan : gold)
+    label(drop.repair ? '+' : 'W',drop.x,drop.y+5,14,'#11132c')
+  }
+  for (const spark of sparks) rect(spark.x,spark.y,3,3,spark.color)
+  if (player.shield<=0 || Math.floor(clock*12)%2) drawShip(player.x,player.y,2,clock)
+  rect(0,0,960,40,'#090c23')
+  label(digits(score),12,25,16,white,'left')
+  label('WAVE '+wave,480,25,13,cyan)
+  for (let i=0;i<player.lives;i++) sprite(ship,840+i*24,20,1)
+  if (player.boost>0) rect(0,38,Math.round(960*player.boost/7),2,gold)
+  if (mode==='play' && waveTime<1.25) {
+    label(wave%4===0 ? 'BOSS' : 'WAVE '+wave,480,237,19,gold)
+  }
+  if (mode!=='play') {
+    rect(0,0,960,540,'#06081be8')
+    label(mode==='over' ? 'GAME OVER' : 'PAUSED',480,163,34,mode==='over' ? pink : cyan)
+    label('SCORE   '+digits(score),480,218,18)
+    label('BEST    '+digits(best),480,250,18,gold)
+    label('WAVE '+wave,480,290,14,cyan)
+  }
+}
+let previous = performance.now()
+function frame(now) {
+  let elapsed = Math.min(.1,(now-previous)/1000)
+  previous = now
+  if (mode==='title') clock += elapsed
+  while (mode==='play' && elapsed>0) {
+    const dt = Math.min(1/120,elapsed)
+    clock += dt
+    update(dt)
+    elapsed -= dt
+  }
+  render()
+  requestAnimationFrame(frame)
+}
+requestAnimationFrame(frame)
+</script>
+</body>
+</html>
